@@ -3,7 +3,7 @@
    • مكتبات CDN والخطوط: cache-first (روابطها مثبّتة بالإصدار).
    • لا نتدخل أبداً في طلبات Firebase/Firestore/Auth.
    غيّر VERSION عند كل تحديث لـ index.html إن أردت إجبار تحديث الكاش فوراً. */
-const VERSION = 'gmp-v1.1.0';
+const VERSION = 'gmp-v1.1.1';
 const SHELL_CACHE = 'gmp-shell-' + VERSION;
 const CDN_CACHE = 'gmp-cdn-v1';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];

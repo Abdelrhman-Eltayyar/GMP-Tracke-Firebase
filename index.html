@@ -484,7 +484,7 @@ body.lang-en { direction: ltr; text-align: left; }
 .alert-info { background: var(--blue-light); color: var(--blue); border: 1px solid #b0caff; }
 .alert-warn { background: var(--amber-light); color: var(--amber); border: 1px solid #f0c090; }
 .alert-success { background: var(--green-light); color: var(--green); border: 1px solid #90d4b4; }
-.alert-danger { background: var(--red-light); color: var(--red); border: 1px solid #f0b0aa; }
+.alert-yellow { background: #fff7cc; color: #8a6d00; border: 1px solid #ecd36a; }
 
 /* ── PDF Print Container ── */
 #pdf-print-area {
@@ -1825,12 +1825,17 @@ const SCORE_INFO = {
   3: { label:'Fully Comply', ar:'مكتمل', cls:'rb-fc' },
 };
 
-function scoreColor(s) {
-  if (s >= 90) return '#1a7f4b';
-  if (s >= 75) return '#1a7f74';
-  if (s >= 60) return '#e67e22';
-  return '#c0392b';
-}
+// ── ألوان درجات الامتثال (مصدر واحد للتطبيق وللتقارير) ──
+//  90–100 → أخضر | 75–89 → برتقالي | 65–74 → أصفر | أقل من 65 → أحمر
+const GMP_BANDS = [
+  { min: 90,        color: '#1a7f4b', bg: '#d4f5e4', txt: '#1a7f4b', badge: 'rb-fc', alert: 'alert-success' },
+  { min: 75,        color: '#e67e22', bg: '#fef3e2', txt: '#c0621a', badge: 'rb-pc', alert: 'alert-warn'    },
+  { min: 65,        color: '#d4a800', bg: '#fff7cc', txt: '#8a6d00', badge: 'rb-mc', alert: 'alert-yellow'  },
+  { min: -Infinity, color: '#c0392b', bg: '#fde8e6', txt: '#c0392b', badge: 'rb-nc', alert: 'alert-danger'  },
+];
+function scoreBand(pct)  { const p = Number(pct) || 0; return GMP_BANDS.find(b => p >= b.min); }
+function scoreColor(pct) { return scoreBand(pct).color; }
+function scoreBg(pct)    { return scoreBand(pct).bg; }
 
 // ══════════════════════════════════════════════
 // STATE
@@ -2617,7 +2622,7 @@ function previewReport() {
   const overall = Math.round(Object.values(areaResults).map(r=>r.avgPct).reduce((a,b)=>a+b,0)/Object.keys(areaResults).length);
 
   let html = `<div style="font-size:13px">`;
-  html += `<div class="summary-alert ${esc(overall>=90?'alert-success':overall>=70?'alert-info':overall>=50?'alert-warn':'alert-danger')}">
+  html += `<div class="summary-alert ${esc(scoreBand(overall).alert)}">
     النسبة الكلية للامتثال: <strong>${esc(overall)}%</strong> — ${esc(getOverallRating(overall))} (${esc(selectedWeeks.length)} أسبوع)
   </div>`;
 
@@ -2644,7 +2649,7 @@ function previewReport() {
       <td>${esc(AREAS[aId].icon)} ${esc(AREAS[aId].name)}</td>
       <td>${esc(g.name)}</td>
       <td><strong style="color:${esc(col)}">${esc(r.avgPct)}%</strong></td>
-      <td><span class="result-badge ${esc(r.avgPct>=90?'rb-fc':r.avgPct>=70?'rb-mc':r.avgPct>=50?'rb-pc':'rb-nc')}">${esc(getOverallRating(r.avgPct))}</span></td>
+      <td><span class="result-badge ${esc(scoreBand(r.avgPct).badge)}">${esc(getOverallRating(r.avgPct))}</span></td>
     </tr>`;
   });
   html += `</tbody></table></div>`;
@@ -2654,10 +2659,9 @@ function previewReport() {
 }
 
 function getOverallRating(pct) {
-  if (pct >= 90) return 'ممتاز';
-  if (pct >= 75) return 'جيد جداً';
-  if (pct >= 60) return 'جيد';
-  if (pct >= 40) return 'يحتاج تحسين';
+  if (pct >= 90) return 'جيد جداً';
+  if (pct >= 75) return 'جيد';
+  if (pct >= 65) return 'يحتاج تحسين';
   return 'فشل';
 }
 
@@ -2666,23 +2670,11 @@ function generateQuickReport() { showPage('reports'); }
 // ══════════════════════════════════════════════
 // PDF GENERATION — Arabic-safe via html2canvas
 // ══════════════════════════════════════════════
-function pdfColor(pct) {
-  if (pct >= 90) return '#1a7f4b';
-  if (pct >= 70) return '#1a7f74';
-  if (pct >= 50) return '#e67e22';
-  return '#c0392b';
-}
-function pdfBg(pct) {
-  if (pct >= 90) return '#d4f5e4';
-  if (pct >= 70) return '#d0f0ed';
-  if (pct >= 50) return '#fef3e2';
-  return '#fde8e6';
-}
-function scoreChipStyle(s) {
-  if (s >= 2.5) return 'background:#d4f5e4;color:#1a7f4b';
-  if (s >= 1.5) return 'background:#fff8e1;color:#a07000';
-  if (s >= 0.5) return 'background:#fef3e2;color:#e67e22';
-  return 'background:#fde8e6;color:#c0392b';
+function pdfColor(pct) { return scoreColor(pct); }
+function pdfBg(pct)    { return scoreBg(pct); }
+function scoreChipStyle(s) {          // s على مقياس 0–3 ← يتحول لنسبة مئوية
+  const b = scoreBand(s / 3 * 100);
+  return `background:${b.bg};color:${b.txt}`;
 }
 function scoreLabel(s) {
   if (s >= 2.5) return 'مكتمل';
@@ -2839,9 +2831,10 @@ async function generatePDF() {
     const issuesHTML = issues.length ? `
       <div class="pdf-issues-hdr">⚠️ بنود تحتاج متابعة فورية (${esc(issues.length)})</div>
       ${issues.map(it => {
-        const sc = it.avgScore ?? 0;
-        const scBg = sc<1?'#c0392b':sc<1.5?'#e67e22':'#c9a010';
-        return `<div class="pdf-issue-row" style="background:${esc(sc<1?'#fde8e6':sc<1.5?'#fef3e2':'#fffbe0')}">
+        const sc = it.avgScore ?? 0
+        const band = scoreBand(sc / 3 * 100);
+        const scBg = band.color;
+        return `<div class="pdf-issue-row" style="background:${esc(band.bg)}">
           <div class="pdf-issue-score" style="background:${esc(scBg)}">${esc(sc.toFixed(1))}</div>
           <div class="pdf-issue-text">
             <div class="pdf-issue-name">${esc(it.name)}</div>
